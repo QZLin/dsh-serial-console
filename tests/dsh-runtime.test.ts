@@ -7,7 +7,8 @@ import { TYPERT } from '../src/harness/typert.js'
 describe('DSH 0.2 published runtime compatibility', () => {
   it('passes the official install preflight and rejects the old runtime', () => {
     const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-    expect(evaluatePluginCompatibility(manifest, {}, '0.2.0-rc.2')).toBeUndefined()
+    expect(evaluatePluginCompatibility(manifest, {}, '0.2.1-rc.2')).toBeUndefined()
+    expect(evaluatePluginCompatibility(manifest, {}, '0.2.0-rc.2')).toBeDefined()
     expect(evaluatePluginCompatibility(manifest, {}, '0.1.0-rc.7')).toBeDefined()
   })
 
