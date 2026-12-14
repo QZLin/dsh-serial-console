@@ -3,3 +3,4 @@
 {"kind":"event","at":"2026-12-13T23:44:12.852Z","event":{"type":"check.done","result":{"check":"mechanical","outcome":"fail","fingerprint":"mechanical: error: devDependencies: @deepseek-ai/dsh-invariants is not published at <n>.<n>-rc.<n>; the harness removed or renamed it (last published <n>.<n>-rc.<n>)","detail":"error: devDependencies: @deepseek-ai/dsh-invariants is not published at 0.3.0-rc.1; the harness removed or renamed it (last published 0.2.0-rc.2)"}}}
 {"kind":"event","at":"2026-12-13T23:44:12.864Z","event":{"type":"tree.inspected","changed":true,"files":1}}
 {"kind":"event","at":"2026-12-13T23:44:16.417Z","event":{"type":"proposal.published","proposal":{"branch":"dsh-migrate/proposal","headSha":"3d52652a44fb09c3412dd7de248604ed8265581a","pullRequest":{"number":1,"url":"https://github.com/QZLin/dsh-serial-console/pull/1"},"draft":true}}}
+{"kind":"event","at":"2026-12-14T23:12:36.253Z","event":{"type":"pull-request.closed","number":1,"merged":true}}
