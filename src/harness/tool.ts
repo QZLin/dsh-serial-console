@@ -4,6 +4,7 @@ import schema from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { GenericCallView, ParameterSchemaSpec } from '@deepseek-ai/dsh-tools'
 import type { SerialSnapshot } from '../protocol.js'
+import { buildSerialReadView } from './serial-read.js'
 import type {} from './host.js'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 
@@ -157,10 +158,14 @@ export function apply(ctx: Context, config: Config = {}): void {
 
   ctx.tools.register(defineTool({
     name: 'serial_read',
-    description: 'Read a bounded recent window from the shared serial event stream.',
+    description: 'Read a bounded recent window from the shared serial event stream. Sent-command echo is hidden and ANSI escapes are normalized by default to keep the result compact.',
     parameters: {
       after_seq: { type: 'integer' },
       limit: { type: 'integer', description: 'Maximum event count, capped at 2000.' },
+      include_tx: { type: 'boolean', description: 'Include the echo of sent commands in the text. Default false.' },
+      strip_ansi: { type: 'boolean', description: 'Strip ANSI escapes and collapse CR overwrites. Default true.' },
+      pattern: { type: 'string', description: 'Only return lines matching this regular expression.' },
+      max_chars: { type: 'integer', description: 'Cap the returned text length in characters.' },
     },
     output: {
       schema: objectOutput({
@@ -170,11 +175,17 @@ export function apply(ctx: Context, config: Config = {}): void {
         endSeq: { type: 'integer', required: true },
         nextSeq: { type: 'integer', required: true },
         truncated: { type: 'boolean', required: true },
+        textTruncated: { type: 'boolean', required: true },
+        patternFiltered: { type: 'boolean', required: true },
         text: { type: 'string', required: true },
       }),
       render: (_args: unknown, value) => [{
         type: 'text' as const,
-        text: value.text.length === 0 ? `serial ${value.status} has no new text` : value.text,
+        text: value.text.length === 0
+          ? `serial ${value.status} has no new text${value.patternFiltered ? ' matching the pattern' : ''}`
+          : value.textTruncated
+            ? `${value.text}\n[serial text truncated; read again with after_seq=${value.endSeq} for newer output]`
+            : value.text,
       }],
     },
     execute(args) {
@@ -182,25 +193,24 @@ export function apply(ctx: Context, config: Config = {}): void {
         afterSeq: args.after_seq ?? 0,
         limit: Math.min(args.limit ?? 200, 2_000),
       })
-      const fragments: { seq: number; text: string }[] = []
-      for (const event of snapshot.events) {
-        if ((event.type === 'rx' || event.type === 'tx') && event.text !== undefined) {
-          fragments.push({ seq: event.seq, text: event.text })
-        }
-      }
-      let text = fragments.map(item => item.text).join('')
-      const lines = text.split('\n')
-      if (lines.length > maxReadLines) text = lines.slice(-maxReadLines).join('\n')
-      const encoder = new TextEncoder()
-      while (text.length > 0 && encoder.encode(text).byteLength > maxReadBytes) text = text.slice(Math.max(1, Math.floor(text.length / 2)))
+      const view = buildSerialReadView(snapshot, {
+        ...(args.include_tx === undefined ? {} : { includeTx: args.include_tx }),
+        ...(args.strip_ansi === undefined ? {} : { stripAnsi: args.strip_ansi }),
+        ...(args.pattern === undefined ? {} : { pattern: args.pattern }),
+        ...(args.max_chars === undefined ? {} : { maxChars: args.max_chars }),
+        maxLines: maxReadLines,
+        maxBytes: maxReadBytes,
+      })
       return Promise.resolve({
         ...(snapshot.sessionId === undefined ? {} : { sessionId: snapshot.sessionId }),
         status: snapshot.status,
-        startSeq: fragments[0]?.seq ?? snapshot.nextSeq,
-        endSeq: fragments.at(-1)?.seq ?? snapshot.earliestSeq,
+        startSeq: view.startSeq,
+        endSeq: view.endSeq,
         nextSeq: snapshot.nextSeq,
-        truncated: snapshot.truncated,
-        text,
+        truncated: view.truncated,
+        textTruncated: view.textTruncated,
+        patternFiltered: view.patternFiltered,
+        text: view.text,
       })
     },
     presentCall: () => present('Read serial output', 'read'),
@@ -215,6 +225,7 @@ export function apply(ctx: Context, config: Config = {}): void {
       after_seq: { type: 'integer' },
       timeout_ms: { type: 'integer' },
       max_chars: { type: 'integer' },
+      context_chars: { type: 'integer', description: 'Return this many characters of RX text before and after the match. Default 0, capped at 8192.' },
     },
     output: {
       schema: objectOutput({
@@ -223,8 +234,15 @@ export function apply(ctx: Context, config: Config = {}): void {
         endSeq: { type: 'integer', required: true },
         match: { type: 'string', required: true },
         index: { type: 'integer', required: true },
+        before: { type: 'string' },
+        after: { type: 'string' },
       }),
-      render: (_args: unknown, value) => [{ type: 'text' as const, text: value.match }],
+      render: (_args: unknown, value) => [{
+        type: 'text' as const,
+        text: value.before === undefined && value.after === undefined
+          ? value.match
+          : `${value.before ?? ''}${value.match}${value.after ?? ''}`,
+      }],
     },
     async execute(args, execution) {
       return await ctx.serialConsole.expect({
@@ -233,6 +251,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         ...(args.after_seq === undefined ? {} : { afterSeq: args.after_seq }),
         ...(args.timeout_ms === undefined ? {} : { timeoutMs: args.timeout_ms }),
         ...(args.max_chars === undefined ? {} : { maxChars: args.max_chars }),
+        ...(args.context_chars === undefined ? {} : { contextChars: args.context_chars }),
       }, execution.signal)
     },
     presentCall: args => present(`Expect /${args.pattern}/`, 'other'),

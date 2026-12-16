@@ -16,6 +16,7 @@ DSH Serial Console 是一个面向 DeepSeek Harness 的社区串口控制台项�
 - 选择串口、波特率和 CR、LF、CRLF 等行尾模式。
 - 让 DeepSeek 模型与用户操作同一个串口，而不是分别占用设备。
 - 让模型发现端口、建立连接、发送命令、读取输出、等待特定内容和添加审计标记。
+- 控制模型侧 token 消耗：`serial_read` 默认隐藏发送回显、剥离 ANSI 转义并折叠 CR 覆写，支持 `pattern` 行过滤与 `max_chars` 截断；`serial_expect` 可按需返回匹配上下文。
 - 在串口页右侧直接查看模型思考、工具进度和最终回复，无需来回切换会话标签。
 - 在 Text 终端中使用 `Ctrl+F` 查找历史输出，并在匹配项之间前后跳转。
 - 在 Text 与 HEX 视图之间切换，兼顾命令行操作和原始字节排查。
@@ -199,7 +200,7 @@ pnpm test:compat
 
 ## 当前状态
 
-当前版本为 `0.1.0-rc.6`，仍属候选版，尚不是 `0.1.0` 稳定版。适配 DSH `0.2.1-rc.2`：peer 依赖升级到 `0.2.1-rc.2`，Cordis 升级到 `~4.0.5`，并按新的插件兼容性规则声明 `engines.dsh`；移除对已停止发布的 `@deepseek-ai/dsh-invariants` 的开发依赖，补齐 `dsh-tools` 新增的 `dsh-working-directory` peer。保留对 `0.2.0-rc.2` 的 Typert 校验器工厂、Session/Chat 拆分和 Markdown 标签接口适配，以及终端查找、检查点和 AI 侧窗功能，不改串口收发算法。
+当前版本为 `0.1.0-rc.6`，仍属候选版，尚不是 `0.1.0` 稳定版。适配 DSH `0.2.1-rc.2`：peer 依赖升级到 `0.2.1-rc.2`，Cordis 升级到 `~4.0.5`，并按新的插件兼容性规则声明 `engines.dsh`；移除对已停止发布的 `@deepseek-ai/dsh-invariants` 的开发依赖，补齐 `dsh-tools` 新增的 `dsh-working-directory` peer。保留对 `0.2.0-rc.2` 的 Typert 校验器工厂、Session/Chat 拆分和 Markdown 标签接口适配，以及终端查找、检查点和 AI 侧窗功能，不改串口收发算法。本版同时优化模型侧 token 消耗：`serial_read` 默认排除 TX 回显（可用 `include_tx` 打开）、剥离 ANSI 转义序列并折叠 CR 覆写（可用 `strip_ansi` 关闭），新增 `pattern` 行过滤和 `max_chars` 文本上限；文本截断会同步推进 `startSeq` 并通过 `textTruncated` 明确上报，模型可用 `after_seq` 无缝隙续读，不再静默丢行。`serial_expect` 新增 `context_chars`，命中后可直接返回匹配前后的 RX 上下文，省去一次整窗 `serial_read`。环形缓冲区与 JSONL 审计日志始终保留原始字节，不受这些投影过滤影响。
 
 本候选版已通过维护者 Windows 环境的依赖安装、类型检查、71 项测试、构建、Host/7 个工具兼容性检查和实际使用验收。修复了 `autoInstallPeers` 与锁文件不一致的问题，明确声明开发测试依赖，保持冻结安装可复现。该验证不代表已覆盖所有板卡、操作系统或后续 DSH 版本。
 

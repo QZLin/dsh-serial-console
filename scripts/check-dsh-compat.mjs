@@ -1,10 +1,11 @@
 // Exercise emitted decorators and the published Cordis/Typert/tool runtime.
 // This deliberately runs after tsc, outside Vitest's source transformer.
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
+import { evaluatePluginCompatibility, getDshRuntimeVersion } from '@deepseek-ai/dsh-app-boot'
 import { validateTypertManifest } from '@deepseek-ai/dsh-typert-loader'
 import { TypertRegistry } from '@deepseek-ai/dsh-typert-registry'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
@@ -13,6 +14,14 @@ import { ToolRuntime } from '@deepseek-ai/dsh-tools'
 import { SerialConsoleService } from '../dist/harness/host.js'
 import * as serialTools from '../dist/harness/tool.js'
 import { TYPERT } from '../dist/harness/typert.js'
+
+const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+const runtimeVersion = getDshRuntimeVersion()
+assert.equal(
+  evaluatePluginCompatibility(manifest, {}, runtimeVersion),
+  undefined,
+  `Plugin manifest must accept the tested DSH runtime ${runtimeVersion}`,
+)
 
 const directory = await mkdtemp(join(tmpdir(), 'dsh-serial-runtime-'))
 const ctx = new Context()
@@ -42,7 +51,7 @@ try {
   await rejected
   assert.equal(runtime.get('serial_read'), undefined)
   await unregister()
-  console.log('DSH compatibility passed: Host, Typert manifest, seven tools, waiter cleanup')
+  console.log(`DSH ${runtimeVersion} compatibility passed: Host, Typert manifest, seven tools, waiter cleanup`)
 } finally {
   await ctx.fiber.dispose()
   await rm(directory, { recursive: true, force: true })

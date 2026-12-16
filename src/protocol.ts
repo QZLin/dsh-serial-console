@@ -139,6 +139,8 @@ export interface SerialExpectRequest {
   readonly afterSeq?: number
   readonly timeoutMs?: number
   readonly maxChars?: number
+  /** Characters of surrounding RX text to return before and after the match. */
+  readonly contextChars?: number
 }
 
 export interface SerialExpectResult {
@@ -147,6 +149,10 @@ export interface SerialExpectResult {
   readonly endSeq: number
   readonly match: string
   readonly index: number
+  /** Up to contextChars of RX text immediately before the match; absent unless requested. */
+  readonly before?: string
+  /** Up to contextChars of RX text immediately after the match; absent unless requested. */
+  readonly after?: string
 }
 
 /** Structured failure returned by a Harness Remote call. */
