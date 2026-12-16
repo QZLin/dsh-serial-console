@@ -33,11 +33,11 @@ Text 模式提供真实的 VT 终端交互。板卡返回的提示符、ANSI 颜
 终端左侧提供独立来源标记：
 
 | 标记 | 来源 |
-|---|---|
-| `U` | 用户输入 |
-| `M` | 模型输入 |
-| `B` | 板卡输出 |
-| `S` | 连接状态、错误或审计标记 |
+| --- | --- |
+| `USER` | 用户输入 |
+| `AGENT` | 模型输入 |
+| `DEVICE` | 板卡输出 |
+| `INFO` | 连接状态、错误或审计标记 |
 
 这些标记只属于界面展示，不会写入串口数据或改变板卡收到的命令。
 
@@ -55,7 +55,7 @@ Text 模式提供真实的 VT 终端交互。板卡返回的提示符、ANSI 颜
 项目提供以下模型能力：
 
 | 工具 | 用途 |
-|---|---|
+| --- | --- |
 | `serial_list_ports` | 枚举可用串口 |
 | `serial_connect` | 连接设备 |
 | `serial_send` | 发送文本或原始字节 |
@@ -88,13 +88,13 @@ Text 模式提供真实的 VT 终端交互。板卡返回的提示符、ANSI 颜
 ### 环境要求
 
 - Node.js `^22.19.0` 或 `>=24.0.0`
-- DeepSeek Harness `0.2.1-rc.2`（与插件 `0.1.0-rc.6` 配套验证）
+- DeepSeek Harness `>=0.2.1-rc.2 <0.3.0-0`（已验证 `0.2.1-rc.2` 与 `0.2.1-rc.3`，推荐使用 `0.2.1-rc.3`）
 - pnpm `11.22.0`
 - Windows 或 Linux 串口环境
 
 ### 已有 DSH：一行安装并启用
 
-项目发布在 [`@infinitepersistence/dsh-serial-console`](https://www.npmjs.com/package/@infinitepersistence/dsh-serial-console)。当前候选版为 `0.1.0-rc.6`，对应 DSH `0.2.1-rc.2`。已经安装该版本 DSH 的用户，可以用一条命令将插件安装到 `web` profile，并同时启用 Host、网页串口页和模型工具：
+项目发布在 [`@infinitepersistence/dsh-serial-console`](https://www.npmjs.com/package/@infinitepersistence/dsh-serial-console)。当前候选版为 `0.1.0-rc.6`，支持 DSH `>=0.2.1-rc.2 <0.3.0-0`，并已对 `0.2.1-rc.2`、`0.2.1-rc.3` 完成验证。已经安装兼容版 DSH 的用户，可以用一条命令将插件安装到 `web` profile，并同时启用 Host、网页串口页和模型工具：
 
 ```powershell
 dsh.cmd plugin --profile web add '@infinitepersistence/dsh-serial-console@0.1.0-rc.6' --save-exact
@@ -108,11 +108,11 @@ dsh.cmd --profile web
 
 `dsh.cmd web` 与 `dsh.cmd --profile web` 等价。安装和启动必须使用同一个 profile；升级后请重启 Host，并在浏览器中使用 `Ctrl+F5` 刷新页面。
 
-从旧 DSH 升级时，先完全退出 Host，再执行 `npm.cmd install --global '@deepseek-ai/dsh@0.2.1-rc.2'`，之后安装插件。仍使用 DSH `0.2.0-rc.2` 的用户请保留插件 `0.1.0-rc.5`，不要混装 `rc.6`，也不要使用 `allow-version` 绕过兼容性检查。后续 DSH 版本需要重新验证，不能仅凭版本号较新认定兼容。
+从旧 DSH 升级时，先完全退出 Host，再执行 `npm.cmd install --global '@deepseek-ai/dsh@0.2.1-rc.3'`，之后安装插件。仍使用 DSH `0.2.0-rc.2` 的用户请保留插件 `0.1.0-rc.5`，不要混装 `rc.6`，也不要使用 `allow-version` 绕过兼容性检查。插件安装门槛接受 `>=0.2.1-rc.2 <0.3.0-0`；开发依赖仍精确固定到已验证的 `0.2.1-rc.3`，升级范围内后续版本时应重跑完整测试。
 
 ### 已安装插件：更新到本候选版
 
-确认 DSH 已为 `0.2.1-rc.2`，停止旧 Host 后执行：
+确认 DSH 满足 `>=0.2.1-rc.2 <0.3.0-0`（推荐 `0.2.1-rc.3`），停止旧 Host 后执行：
 
 ```powershell
 dsh.cmd plugin --profile web add '@infinitepersistence/dsh-serial-console@0.1.0-rc.6' --save-exact
@@ -138,7 +138,7 @@ $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 $env:Path = "$machinePath;$userPath"
 
 # 安装固定的 pnpm 与 DSH 版本
-& npm.cmd install --global pnpm@11.22.0 '@deepseek-ai/dsh@0.2.1-rc.2'
+& npm.cmd install --global pnpm@11.22.0 '@deepseek-ai/dsh@0.2.1-rc.3'
 
 # 定位全局 dsh 命令
 $npmGlobal = (& npm.cmd prefix --global).Trim()
@@ -152,7 +152,7 @@ $env:Path = "$npmGlobal;$env:Path"
 & $dsh --profile web
 ```
 
-启动后访问终端打印的本机地址（默认端口 `3080`），进入已有内容的对话并选择“串口”标签。DSH `0.2.1-rc.2` 的空白会话首页会隐藏会话视图，不显示串口标签；这不等于插件安装失败。`dsh plugin add` 与普通 `npm install`/`pnpm add` 不同：它会读取包内的 bundle 清单，将插件 patch 加入指定 profile，并在下次启动时自动挂载。插件携带 serialport 的官方多平台预编译二进制，无需从源码构建。
+启动后访问终端打印的本机地址（默认端口 `3080`），进入已有内容的对话并选择“串口”标签。DSH `0.2.1-rc.3` 的空白会话首页会隐藏会话视图，不显示串口标签；这不等于插件安装失败。`dsh plugin add` 与普通 `npm install`/`pnpm add` 不同：它会读取包内的 bundle 清单，将插件 patch 加入指定 profile，并在下次启动时自动挂载。插件携带 serialport 的官方多平台预编译二进制，无需从源码构建。
 
 ### Linux 与 macOS
 
@@ -197,12 +197,6 @@ pnpm test:compat
 若安装时报 `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`，说明插件或依赖尚未满足 pnpm 的最短发布时间要求，请按错误中给出的时间等待后重试，不必删除 lockfile 或关闭供应链检查。新发布的插件版本也可能需要等待，发布成功不代表能立即通过这一检查。
 
 本项目是 DeepSeek Harness 的可安装组合插件，同时也提供可复用的协议、Node.js 串口核心和 React 控制台；它不是一个双击即可运行的独立桌面应用。
-
-## 当前状态
-
-当前版本为 `0.1.0-rc.6`，仍属候选版，尚不是 `0.1.0` 稳定版。适配 DSH `0.2.1-rc.2`：peer 依赖升级到 `0.2.1-rc.2`，Cordis 升级到 `~4.0.5`，并按新的插件兼容性规则声明 `engines.dsh`；移除对已停止发布的 `@deepseek-ai/dsh-invariants` 的开发依赖，补齐 `dsh-tools` 新增的 `dsh-working-directory` peer。保留对 `0.2.0-rc.2` 的 Typert 校验器工厂、Session/Chat 拆分和 Markdown 标签接口适配，以及终端查找、检查点和 AI 侧窗功能，不改串口收发算法。本版同时优化模型侧 token 消耗：`serial_read` 默认排除 TX 回显（可用 `include_tx` 打开）、剥离 ANSI 转义序列并折叠 CR 覆写（可用 `strip_ansi` 关闭），新增 `pattern` 行过滤和 `max_chars` 文本上限；文本截断会同步推进 `startSeq` 并通过 `textTruncated` 明确上报，模型可用 `after_seq` 无缝隙续读，不再静默丢行。`serial_expect` 新增 `context_chars`，命中后可直接返回匹配前后的 RX 上下文，省去一次整窗 `serial_read`。环形缓冲区与 JSONL 审计日志始终保留原始字节，不受这些投影过滤影响。
-
-本候选版已通过维护者 Windows 环境的依赖安装、类型检查、71 项测试、构建、Host/7 个工具兼容性检查和实际使用验收。修复了 `autoInstallPeers` 与锁文件不一致的问题，明确声明开发测试依赖，保持冻结安装可复现。该验证不代表已覆盖所有板卡、操作系统或后续 DSH 版本。
 
 当前限制：
 

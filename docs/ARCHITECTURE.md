@@ -40,9 +40,9 @@ Host 是唯一物理串口所有者。模型工具调用同进程 service；Web 
 
 `SerialConsoleStore` 依赖 `SerialConsoleRemote` 接口，不依赖 Harness Context。DSH Client 插件只负责把生成的 `ctx.remote.serialConsole` 适配成这个接口并注册 UI slot。Store 保留连接选择、增量事件窗口和单一写 FIFO，不解析 readline 或维护浏览器草稿。
 
-DSH `0.2.0-rc.2` 适配层使用 `conversation.view` 的公开 `useSession()` 获取运行状态与错误，使用 `useChat(snapshot => snapshot.legacy)` 获取消息、流式 assistant 和工具投影，再折叠成只读 AI 活动快照。不能再从 Session 读取 `nodes`。正文和思考复用 `@deepseek-ai/dsh-client-ui-primitives` 的流式 `MarkdownText`，通过 `labels.code` 和 `labels.footnotes` 提供中文标签，保持与原生 Chat 一致的非可信 Markdown 安全边界和代码块体验。该浏览窗不复制会话输入、审批或完整 Chat renderer，也不增加 Host/Remote 接口；独立 React 控制台未提供 `aiActivity` 或 `useConversation` 时仍只渲染串口。面板宽度和开关只保存为浏览器本地偏好，不持久化任何会话正文。
+DSH `0.2` 适配层使用 `conversation.view` 的公开 `useSession()` 获取运行状态与错误，使用 `useChat(snapshot => snapshot.legacy)` 获取消息、流式 assistant 和工具投影，再折叠成只读 AI 活动快照。不能再从 Session 读取 `nodes`。正文和思考复用 `@deepseek-ai/dsh-client-ui-primitives` 的流式 `MarkdownText`，通过 `labels.code` 和 `labels.footnotes` 提供中文标签，保持与原生 Chat 一致的非可信 Markdown 安全边界和代码块体验。该浏览窗不复制会话输入、审批或完整 Chat renderer，也不增加 Host/Remote 接口；独立 React 控制台未提供 `aiActivity` 或 `useConversation` 时仍只渲染串口。面板宽度和开关只保存为浏览器本地偏好，不持久化任何会话正文。
 
-Typert strict codec 使用 `create()` 工厂返回 Zod schema；Host 方法和取消描述保持原协议。插件 `0.1.0-rc.6` 的 DSH peer 固定为 `0.2.1-rc.2`，并通过 `engines.dsh` 声明，避免声明未经验证的跨版本兼容。
+Typert strict codec 使用 `create()` 工厂返回 Zod schema；Host 方法和取消描述保持原协议。插件 `0.1.0-rc.6` 以 `0.2.1-rc.2` 为最低接口基线，通过 `engines.dsh` 和 DSH peer 的 `>=0.2.1-rc.2 <0.3.0-0` 范围接受同一 `0.2` 兼容系列，并在 `0.3.0` 预发布边界前停止；开发依赖精确固定到最新验证版本，避免 lockfile 在安装时漂移。当前验证矩阵覆盖 `0.2.1-rc.2` 与 `0.2.1-rc.3`，范围内后续版本仍需在发布前重跑完整兼容测试。
 
 模型侧串口读取采用“投影过滤”设计：环形缓冲区与 JSONL 审计日志保存原始字节，`serial_read` 在组装模型可见文本时才应用 TX 回显抑制、ANSI 剥离、CR 折叠、pattern 行过滤和行/字节/字符三级截断。截断会同步推进 `startSeq` 并通过 `textTruncated` 上报，保证模型以 `after_seq` 续读时不丢行、不重复；`serial_expect` 的 `context_chars` 上下文同样只来自 RX 事件，避免把模型已知命令二次计入上下文。这些过滤只在 `src/harness/serial-read.ts` 与 `src/serial/terminal-text.ts` 两处实现，Host 服务与浏览器控制台共享的快照路径不受影响。适配层直接对官方类型编译，不再使用本地简化声明；`pnpm test` 覆盖官方 manifest/preflight 与侧窗渲染，`pnpm test:compat` 检查编译后 Host 和 7 个工具的真实挂载、卸载及 waiter 清理。`integration/deepseek-harness/` 是旧 monorepo 拆包参考，不作为当前版本的安装入口。
 
