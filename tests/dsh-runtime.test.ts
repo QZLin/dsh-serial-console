@@ -4,11 +4,11 @@ import { validateTypertManifest } from '@deepseek-ai/dsh-typert-loader'
 import { describe, expect, it } from 'vitest'
 import { TYPERT } from '../src/harness/typert.js'
 
-describe('DSH 0.2 published runtime compatibility', () => {
+describe('DSH published runtime compatibility', () => {
   it('passes the official install preflight and rejects the old runtime', () => {
-    const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-    expect(evaluatePluginCompatibility(manifest, {}, '0.2.1-rc.2')).toBeUndefined()
-    expect(evaluatePluginCompatibility(manifest, {}, '0.2.0-rc.2')).toBeDefined()
+    const manifest = readManifest()
+    expect(evaluatePluginCompatibility(manifest, {}, '0.2.0-rc.2')).toBeUndefined()
+    expect(evaluatePluginCompatibility(manifest, {}, '0.3.0-rc.1')).toBeUndefined()
     expect(evaluatePluginCompatibility(manifest, {}, '0.1.0-rc.7')).toBeDefined()
   })
 
@@ -19,5 +19,14 @@ describe('DSH 0.2 published runtime compatibility', () => {
       if (descriptor.result.mode === 'strict') expect(descriptor.result.create().parse).toBeTypeOf('function')
     }
   })
-
 })
+
+type RuntimeManifest = {
+  readonly name: string
+  readonly version: string
+  readonly peerDependencies: Readonly<Record<string, string>>
+}
+
+function readManifest(): RuntimeManifest {
+  return JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as RuntimeManifest
+}

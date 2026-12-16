@@ -295,6 +295,12 @@ export class SerialSessionManager {
     if (!Number.isSafeInteger(maxChars) || maxChars < 1) {
       throw new TypeError('maxChars must be a positive safe integer')
     }
+    if (request.contextChars !== undefined
+      && (!Number.isSafeInteger(request.contextChars) || request.contextChars < 0)) {
+      throw new TypeError('contextChars must be a non-negative safe integer')
+    }
+    // Hard cap keeps a mistyped context request from inflating tool results.
+    const contextChars = Math.min(request.contextChars ?? 0, 8_192)
     const flags = request.flags ?? 'm'
     const expression = new RegExp(request.pattern, flags)
     const initial = this.snapshot(request.afterSeq ?? 0, this.events.capacity).events
@@ -331,6 +337,10 @@ export class SerialSessionManager {
           endSeq,
           match: match[0],
           index: match.index,
+          ...(contextChars > 0 ? {
+            before: text.slice(Math.max(0, match.index - contextChars), match.index),
+            after: text.slice(match.index + match[0].length, match.index + match[0].length + contextChars),
+          } : {}),
         })
       }
       const append = (event: Extract<SerialEvent, { type: 'rx' }>) => {
