@@ -1,6 +1,6 @@
 /** DeepSeek Harness Host plugin that owns the physical serial connection. */
 import type { Context } from '@deepseek-ai/cordis'
-import schema from '@deepseek-ai/schemastery'
+import Schema from '@deepseek-ai/schemastery'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import {
   JsonlSerialEventSink,
@@ -35,10 +35,10 @@ export interface Config {
   readonly snapshotLimit?: number
 }
 
-export const Config = schema.object({
-  logDirectory: schema.string().required(),
-  ringCapacity: schema.number().step(1).min(100).default(20_000),
-  snapshotLimit: schema.number().step(1).min(1).default(2_000),
+export const Config: Schema<Config> = Schema.object({
+  logDirectory: Schema.string().required(),
+  ringCapacity: Schema.number().step(1).min(100).default(20_000),
+  snapshotLimit: Schema.number().step(1).min(1).default(2_000),
 })
 
 const DEFAULT_RING_CAPACITY = 20_000
@@ -46,7 +46,7 @@ const DEFAULT_SNAPSHOT_LIMIT = 2_000
 
 /** One process-wide service owns every serial RX/TX event and audit record. */
 export class SerialConsoleService extends TypertRemoteService {
-  static Config = Config
+  static Config: Schema<Config> = Config
 
   readonly manager: SerialSessionManager
 

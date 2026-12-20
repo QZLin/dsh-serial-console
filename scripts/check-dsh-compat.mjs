@@ -26,6 +26,9 @@ assert.equal(
 const directory = await mkdtemp(join(tmpdir(), 'dsh-serial-runtime-'))
 const ctx = new Context()
 try {
+  // DSH 0.3.x SystemPrompt injects `sessionProjections`; provide a minimal stub
+  // so this smoke test works across both 0.2.x and 0.3.x runtimes.
+  ctx.provide('sessionProjections', { register: () => () => {}, get: () => undefined })
   await ctx.plugin(TypertRegistry)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(ToolRuntime, {})
@@ -41,15 +44,20 @@ try {
     TYPERT.invocations.map(descriptor => descriptor.method).sort())
   const runtime = ctx.get('tools')
   assert.ok(runtime, 'Tool runtime must mount')
+  // DSH 0.3.x splits tool registration (`runtime.registered`) from root
+  // dispatch (`runtime.get`, which requires a mounted native/PTC root registry).
+  const lookup = typeof runtime.registered === 'function'
+    ? name => runtime.registered(name)
+    : name => runtime.get(name)
   for (const name of ['serial_list_ports', 'serial_connect', 'serial_send', 'serial_read', 'serial_expect', 'serial_mark', 'serial_disconnect']) {
-    assert.ok(runtime.get(name), `${name} must register`)
+    assert.ok(lookup(name), `${name} must register`)
   }
   const wait = service.waitSnapshot({ afterSeq: 0, waitMs: 1_000 }, new AbortController().signal)
   const rejected = assert.rejects(wait, /closed/)
   await tools.dispose()
   await host.dispose()
   await rejected
-  assert.equal(runtime.get('serial_read'), undefined)
+  assert.equal(lookup('serial_read'), undefined)
   await unregister()
   console.log(`DSH ${runtimeVersion} compatibility passed: Host, Typert manifest, seven tools, waiter cleanup`)
 } finally {

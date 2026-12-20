@@ -1,6 +1,6 @@
 /** Model-facing serial tools over the single Host-owned serial service. */
 import type { Context } from '@deepseek-ai/cordis'
-import schema from '@deepseek-ai/schemastery'
+import Schema from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { GenericCallView, ParameterSchemaSpec } from '@deepseek-ai/dsh-tools'
 import type { SerialSnapshot } from '../protocol.js'
@@ -16,9 +16,9 @@ export interface Config {
   readonly maxReadBytes?: number
 }
 
-export const Config = schema.object({
-  maxReadLines: schema.number().step(1).min(1).default(200),
-  maxReadBytes: schema.number().step(1).min(64).default(16_384),
+export const Config: Schema<Config> = Schema.object({
+  maxReadLines: Schema.number().step(1).min(1).default(200),
+  maxReadBytes: Schema.number().step(1).min(64).default(16_384),
 })
 
 const objectOutput = <const Properties extends ParameterSchemaSpec>(properties: Properties) => ({

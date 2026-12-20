@@ -12,6 +12,7 @@ describe('DSH published runtime compatibility', () => {
     expect(evaluatePluginCompatibility(manifest, {}, '0.2.2-rc.5')).toBeUndefined()
     expect(evaluatePluginCompatibility(manifest, {}, '0.3.0-rc.1')).toBeUndefined()
     expect(evaluatePluginCompatibility(manifest, {}, '0.3.0-rc.2')).toBeUndefined()
+    expect(evaluatePluginCompatibility(manifest, {}, '0.3.0-rc.4')).toBeUndefined()
     expect(evaluatePluginCompatibility(manifest, {}, '0.1.0-rc.7')).toBeDefined()
     expect(evaluatePluginCompatibility(manifest, {}, '0.4.0-rc.1')).toBeDefined()
   })
