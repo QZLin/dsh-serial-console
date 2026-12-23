@@ -13,6 +13,7 @@ import type {
 
 /** Line-ending bytes selected for a physical Enter key press. */
 export type SerialLineEnding = NonNullable<SerialSendRequest['lineEnding']>
+export type SerialInputMode = 'text' | 'terminal'
 
 /** Immutable browser projection of the Host-owned serial session. */
 export interface SerialConsoleViewState {
@@ -22,6 +23,7 @@ export interface SerialConsoleViewState {
   readonly selectedPath: string
   readonly baudRate: string
   readonly lineEnding: SerialLineEnding
+  readonly inputMode: SerialInputMode
   readonly loadingPorts: boolean
   readonly polling: boolean
   readonly gapDetected: boolean
@@ -96,6 +98,7 @@ export class SerialConsoleStore {
     selectedPath: '',
     baudRate: '115200',
     lineEnding: 'cr',
+    inputMode: 'text',
     loadingPorts: false,
     polling: false,
     gapDetected: false,
@@ -155,6 +158,11 @@ export class SerialConsoleStore {
   /** Retain the physical Enter-key line ending across component remounts. */
   setLineEnding(lineEnding: SerialLineEnding): void {
     this.patch({ lineEnding })
+  }
+
+  /** Retain the input mode across surface remounts; buffered text is the default. */
+  setInputMode(inputMode: SerialInputMode): void {
+    this.patch({ inputMode })
   }
 
   /** Start continuous snapshot synchronization and return its idempotent disposer. */
@@ -243,6 +251,12 @@ export class SerialConsoleStore {
   async sendTerminalText(text: string): Promise<void> {
     if (text.length === 0) return
     await this.send({ actor: 'user', text, lineEnding: 'none' })
+  }
+
+  /** Send a complete edited message in one request with the selected line ending. */
+  async sendBufferedText(text: string): Promise<void> {
+    if (text.length === 0) return
+    await this.send({ actor: 'user', text, lineEnding: this.state.lineEnding })
   }
 
   /** Send xterm's binary mouse/report stream without UTF-8 re-encoding. */

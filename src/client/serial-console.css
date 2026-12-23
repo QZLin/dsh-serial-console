@@ -63,6 +63,27 @@
 
 .dsh-serial-baud { width: 90px; }
 
+.dsh-serial-text-input {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  border-top: 1px solid var(--serial-border);
+  background: var(--serial-panel);
+}
+
+.dsh-serial-text-input textarea,
+.dsh-serial-text-input button {
+  color: inherit;
+  background: #0d141c;
+  border: 1px solid #344251;
+  border-radius: 6px;
+  padding: 5px 8px;
+  font: inherit;
+}
+
+.dsh-serial-text-input textarea { flex: 1; min-width: 0; resize: vertical; }
+.dsh-serial-text-input button:disabled { opacity: 0.5; }
+
 .dsh-serial-status {
   width: 9px;
   height: 9px;

@@ -9,7 +9,7 @@ import {
   loadAiPanelPreferences,
   saveAiPanelPreferences,
 } from './ai-panel-preferences.js'
-import type { SerialConsoleStore, SerialLineEnding } from './serial-console-store.js'
+import type { SerialConsoleStore, SerialInputMode, SerialLineEnding } from './serial-console-store.js'
 import { XtermSerialTerminal } from './XtermSerialTerminal.js'
 import type { XtermTerminalCheckpointPayload } from './XtermSerialTerminal.js'
 import { createTerminalCheckpointCache } from './terminal-checkpoint.js'
@@ -63,6 +63,8 @@ function SerialConsoleSurface({
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const [mode, setMode] = useState<'text' | 'hex'>('text')
   const [follow, setFollow] = useState(true)
+  const [draft, setDraft] = useState('')
+  const [sending, setSending] = useState(false)
   const [findOpen, setFindOpen] = useState(false)
   const [hiddenBeforeSeq, setHiddenBeforeSeq] = useState(uiMemory.hiddenBeforeSeq)
   const [aiPanel, setAiPanel] = useState(loadAiPanelPreferences)
@@ -103,6 +105,20 @@ function SerialConsoleSurface({
   const terminalInputEnabled = connected && !synchronizationStopped
   const synchronizationError = state.syncFault ?? state.syncError
   const checkpointKey = `${state.remote.sessionId ?? 'disconnected'}:${hiddenBeforeSeq}`
+
+  const sendDraft = async () => {
+    if (!terminalInputEnabled || sending || draft.length === 0) return
+    const text = draft
+    setSending(true)
+    try {
+      await store.sendBufferedText(text)
+      setDraft(current => current === text ? '' : current)
+    } catch {
+      // The store displays the error; retain the draft for retry.
+    } finally {
+      setSending(false)
+    }
+  }
 
   const toggleConnection = async () => {
     if (disconnectAvailable) {
@@ -190,7 +206,7 @@ function SerialConsoleSurface({
     <XtermSerialTerminal
       key={checkpointKey}
       events={visibleEvents}
-      connected={terminalInputEnabled}
+      connected={terminalInputEnabled && state.inputMode === 'terminal'}
       follow={follow}
       lineEnding={state.lineEnding}
       checkpointKey={checkpointKey}
@@ -202,10 +218,12 @@ function SerialConsoleSurface({
       emptyLabel={synchronizationStopped
         ? 'Serial synchronization stopped. Disconnect or reload the Remote plugin to recover.'
         : connected
-          ? 'Connected: Tab, arrows, paste, and terminal controls are sent directly to the board.'
+          ? state.inputMode === 'terminal'
+            ? 'Connected: Tab, arrows, paste, and terminal controls are sent directly to the board.'
+            : 'Connected: edit text below, then send the complete message.'
           : 'Select a serial port and baud rate, then connect.'}
-      onTextInput={text => store.sendTerminalText(text)}
-      onBinaryInput={dataBase64 => store.sendTerminalBinary(dataBase64)}
+      onTextInput={text => state.inputMode === 'terminal' ? store.sendTerminalText(text) : Promise.resolve()}
+      onBinaryInput={dataBase64 => state.inputMode === 'terminal' ? store.sendTerminalBinary(dataBase64) : Promise.resolve()}
     />
   ) : (
     <div className="dsh-serial-hex-log" role="log" aria-label="Raw serial byte events">
@@ -251,13 +269,21 @@ function SerialConsoleSurface({
           aria-label="Line ending"
           value={state.lineEnding}
           disabled={!terminalInputEnabled}
-          title="Bytes sent by the physical Enter key"
+          title="Line ending appended when sending text or pressing Enter in terminal mode"
           onChange={event => { store.setLineEnding(event.target.value as SerialLineEnding) }}
         >
           <option value="cr">CR</option>
           <option value="crlf">CRLF</option>
           <option value="lf">LF</option>
           <option value="none">None</option>
+        </select>
+        <select
+          aria-label="Input mode"
+          value={state.inputMode}
+          onChange={event => { store.setInputMode(event.target.value as SerialInputMode) }}
+        >
+          <option value="text">Text mode</option>
+          <option value="terminal">Terminal mode (live)</option>
         </select>
         <button
           type="button"
@@ -351,6 +377,27 @@ function SerialConsoleSurface({
           </>
         )}
       </div>
+      {state.inputMode === 'text' && (
+        <form className="dsh-serial-text-input" onSubmit={event => { event.preventDefault(); void sendDraft() }}>
+          <textarea
+            aria-label="Serial text input"
+            placeholder="Enter: send · Shift+Enter: new line"
+            rows={2}
+            value={draft}
+            disabled={sending}
+            onChange={event => { setDraft(event.target.value) }}
+            onKeyDown={event => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                void sendDraft()
+              }
+            }}
+          />
+          <button type="submit" disabled={!terminalInputEnabled || sending || draft.length === 0}>
+            {sending ? 'Sending…' : 'Send'}
+          </button>
+        </form>
+      )}
     </section>
   )
 }

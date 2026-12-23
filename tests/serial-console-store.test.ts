@@ -86,6 +86,20 @@ class FakeRemote implements SerialConsoleRemote {
 }
 
 describe('SerialConsoleStore', () => {
+  it('defaults to buffered text and sends the whole draft with the selected ending', async () => {
+    const remote = new FakeRemote()
+    const store = new SerialConsoleStore(remote)
+    expect(store.getSnapshot().inputMode).toBe('text')
+    store.setInputMode('terminal')
+    expect(store.getSnapshot().inputMode).toBe('terminal')
+    store.setInputMode('text')
+    store.setLineEnding('crlf')
+    await store.sendBufferedText('你好\ncommand')
+    expect(remote.sends).toEqual([{ actor: 'user', text: '你好\ncommand', lineEnding: 'crlf' }])
+    await store.sendBufferedText('')
+    expect(remote.sends).toHaveLength(1)
+  })
+
   it('merges incremental cursor batches without duplicating events', async () => {
     const remote = new FakeRemote()
     remote.snapshots.push(snapshot([rx(1, 'one')]), snapshot([rx(2, 'two')]))
