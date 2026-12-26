@@ -65,6 +65,8 @@
 
 .dsh-serial-text-input {
   display: flex;
+  flex-shrink: 0;
+  align-items: flex-end;
   gap: 8px;
   padding: 8px;
   border-top: 1px solid var(--serial-border);
@@ -81,7 +83,12 @@
   font: inherit;
 }
 
-.dsh-serial-text-input textarea { flex: 1; min-width: 0; resize: vertical; }
+.dsh-serial-text-input textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  overflow: auto;
+}
 .dsh-serial-text-input button:disabled { opacity: 0.5; }
 
 .dsh-serial-status {

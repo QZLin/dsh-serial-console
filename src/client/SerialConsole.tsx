@@ -14,6 +14,7 @@ import { XtermSerialTerminal } from './XtermSerialTerminal.js'
 import type { XtermTerminalCheckpointPayload } from './XtermSerialTerminal.js'
 import { createTerminalCheckpointCache } from './terminal-checkpoint.js'
 import type { TerminalCheckpointCache } from './terminal-checkpoint.js'
+import { canNavigateTextHistory, TextInputHistory, textInputRows } from './text-input-history.js'
 import './serial-console.css'
 
 /** Props for the standalone serial-console surface. */
@@ -28,6 +29,7 @@ export interface SerialConsoleProps {
 interface SerialConsoleUiMemory {
   hiddenBeforeSeq: number
   readonly checkpointCache: TerminalCheckpointCache<XtermTerminalCheckpointPayload>
+  readonly textHistory: TextInputHistory
 }
 
 const UI_MEMORY = new WeakMap<SerialConsoleStore, SerialConsoleUiMemory>()
@@ -69,6 +71,8 @@ function SerialConsoleSurface({
   const [hiddenBeforeSeq, setHiddenBeforeSeq] = useState(uiMemory.hiddenBeforeSeq)
   const [aiPanel, setAiPanel] = useState(loadAiPanelPreferences)
   const [aiUnread, setAiUnread] = useState(false)
+  const textInputRef = useRef<HTMLTextAreaElement>(null)
+  const sendInFlightRef = useRef(false)
   const workbenchRef = useRef<HTMLDivElement>(null)
   const panelWidthRef = useRef(aiPanel.width)
   const dragRef = useRef<{ readonly pointerId: number; readonly startX: number; readonly startWidth: number }>()
@@ -81,6 +85,15 @@ function SerialConsoleSurface({
     void store.loadPorts()
     return stop
   }, [store])
+
+  useEffect(() => {
+    if (state.inputMode !== 'text') return
+    // Views mount on tab selection. Wait until the host finishes its focus effects.
+    const frame = requestAnimationFrame(() => {
+      textInputRef.current?.focus({ preventScroll: true })
+    })
+    return () => { cancelAnimationFrame(frame) }
+  }, [state.inputMode])
 
   useEffect(() => () => {
     if (resizeFrameRef.current !== undefined) cancelAnimationFrame(resizeFrameRef.current)
@@ -107,16 +120,20 @@ function SerialConsoleSurface({
   const checkpointKey = `${state.remote.sessionId ?? 'disconnected'}:${hiddenBeforeSeq}`
 
   const sendDraft = async () => {
-    if (!terminalInputEnabled || sending || draft.length === 0) return
+    if (!terminalInputEnabled || sendInFlightRef.current || draft.length === 0) return
     const text = draft
+    sendInFlightRef.current = true
     setSending(true)
     try {
       await store.sendBufferedText(text)
+      uiMemory.textHistory.record(text)
       setDraft(current => current === text ? '' : current)
     } catch {
       // The store displays the error; retain the draft for retry.
     } finally {
+      sendInFlightRef.current = false
       setSending(false)
+      textInputRef.current?.focus({ preventScroll: true })
     }
   }
 
@@ -380,16 +397,33 @@ function SerialConsoleSurface({
       {state.inputMode === 'text' && (
         <form className="dsh-serial-text-input" onSubmit={event => { event.preventDefault(); void sendDraft() }}>
           <textarea
+            ref={textInputRef}
             aria-label="Serial text input"
-            placeholder="Enter: send · Shift+Enter: new line"
-            rows={2}
+            placeholder="Enter: send · Shift+Enter: new line · ↑/↓: history"
+            rows={textInputRows(draft)}
+            wrap="off"
             value={draft}
-            disabled={sending}
-            onChange={event => { setDraft(event.target.value) }}
+            readOnly={sending}
+            onChange={event => {
+              uiMemory.textHistory.reset()
+              setDraft(event.target.value)
+            }}
             onKeyDown={event => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              if (sending || event.nativeEvent.isComposing) return
+              if (event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault()
                 void sendDraft()
+                return
+              }
+              if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return
+              const input = event.currentTarget
+              if (canNavigateTextHistory(event.key, draft, input.selectionStart, input.selectionEnd)) {
+                const recalled = event.key === 'ArrowUp'
+                  ? uiMemory.textHistory.previous(draft)
+                  : uiMemory.textHistory.next()
+                if (recalled === undefined) return
+                event.preventDefault()
+                setDraft(recalled)
               }
             }}
           />
@@ -408,6 +442,7 @@ function memoryFor(store: SerialConsoleStore): SerialConsoleUiMemory {
   const created: SerialConsoleUiMemory = {
     hiddenBeforeSeq: 0,
     checkpointCache: createTerminalCheckpointCache<XtermTerminalCheckpointPayload>(),
+    textHistory: new TextInputHistory(),
   }
   UI_MEMORY.set(store, created)
   return created
