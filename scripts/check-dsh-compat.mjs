@@ -46,7 +46,9 @@ try {
   assert.ok(runtime, 'Tool runtime must mount')
   // DSH 0.3.x splits tool registration (`runtime.registered`) from root
   // dispatch (`runtime.get`, which requires a mounted native/PTC root registry).
-  const lookup = typeof runtime.registered === 'function'
+  const lookup = typeof runtime.getRegistration === 'function'
+    ? name => runtime.getRegistration(name)
+    : typeof runtime.registered === 'function'
     ? name => runtime.registered(name)
     : name => runtime.get(name)
   for (const name of ['serial_list_ports', 'serial_connect', 'serial_send', 'serial_read', 'serial_expect', 'serial_mark', 'serial_disconnect']) {

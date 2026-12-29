@@ -14,7 +14,7 @@ describe('DSH published runtime compatibility', () => {
     expect(evaluatePluginCompatibility(manifest, {}, '0.3.0-rc.2')).toBeUndefined()
     expect(evaluatePluginCompatibility(manifest, {}, '0.3.0-rc.4')).toBeUndefined()
     expect(evaluatePluginCompatibility(manifest, {}, '0.1.0-rc.7')).toBeDefined()
-    expect(evaluatePluginCompatibility(manifest, {}, '0.4.0-rc.1')).toBeDefined()
+    expect(evaluatePluginCompatibility(manifest, {}, '0.4.0-rc.1')).toBeUndefined()
   })
 
   it('passes the official Typert manifest validator', () => {

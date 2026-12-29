@@ -24,6 +24,7 @@ import type {
   SerialWaitSnapshotRequest,
 } from '../protocol.js'
 import serialRemote from './remote.js'
+import { serialChatActivity } from './chat-activity.js'
 
 type RemoteResult<T> =
   | { readonly ok: true; readonly value: T }
@@ -96,7 +97,7 @@ export function SerialConversationView({ store, useSession, useChat }: Pick<Conv
 }) {
   const running = useSession(snapshot => snapshot.running)
   const lastAgentError = useSession(snapshot => snapshot.lastAgentError)
-  const legacy = useChat(snapshot => snapshot.legacy)
+  const legacy = useChat(serialChatActivity)
   const activity = useMemo(() => deriveAiActivity({
     running,
     lastAgentError,
