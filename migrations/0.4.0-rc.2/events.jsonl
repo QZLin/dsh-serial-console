@@ -5,3 +5,4 @@
 {"kind":"event","at":"2026-12-30T13:03:31.040Z","event":{"type":"check.done","result":{"check":"web","outcome":"pass","fingerprint":"","detail":"dsh web: http://127.0.0.1:40387/?token=<redacted>\n"}}}
 {"kind":"event","at":"2026-12-30T13:03:31.059Z","event":{"type":"tree.inspected","changed":true,"files":2}}
 {"kind":"event","at":"2026-12-30T13:03:34.069Z","event":{"type":"proposal.published","proposal":{"branch":"dsh-migrate/proposal","headSha":"5f7ebcb0ec24d872c0518e9bbe92b1468208a9b8","pullRequest":{"number":5,"url":"https://github.com/QZLin/dsh-serial-console/pull/5"},"draft":false}}}
+{"kind":"event","at":"2026-12-30T13:03:38.130Z","event":{"type":"pull-request.closed","number":5,"merged":true}}
