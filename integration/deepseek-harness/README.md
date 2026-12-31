@@ -99,7 +99,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       "inject": [
         "@deepseek-ai/dsh-client-runtime",
         "@community/dsh-client-serial-remotes",
-        "@deepseek-ai/dsh-client-ui-conversation"
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-slots"
       ],
       "platform": "web"
     }
@@ -107,18 +109,22 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
 }
 ```
 
-Client apply 的稳定初版入口：
+Client apply 将串口控制台注册为右侧 Sidebar 页面类型，并提供引导页卡片和 keyed 内容 slot：
 
 ```ts
-ctx.slots.inject('conversation.view', () => ctx.slots.register({
-  name: 'conversation.view',
-  id: 'serial-console',
-  order: 20,
-  label: 'Serial',
+ctx.effect(() => ctx.sidebarRightTabs.register({
+  id: '@community/dsh-serial-console',
+  kind: 'serial-console',
+  title: () => 'Serial Console',
+  guide: [{ id: 'serial-console', order: 100, title: () => 'Serial Console' }],
+}), 'serial console page type')
+ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
+  name: 'sidebar.right.pane.tab',
+  key: '@community/dsh-serial-console',
 }, SerialConsoleView))
 ```
 
-不要注册顶层 `details`。旁路抽屉使用 `shell.overlay`，这是 additive list slot；按钮可注册在 `sidebar.footer.action`。
+这让控制台位于右侧 Sidebar，而不是会话视图；不需要覆盖顶层 `details` 或增加单独的 overlay。
 
 生成的 `ctx.remote.serialConsole.*` 返回 `RemoteResult<T>`，Client adapter 必须显式解包 carrier failure，再传给 `SerialConsoleStore` 所需的直接 `Promise<T>` 接口。
 

@@ -5,16 +5,16 @@ import { describe, expect, it } from 'vitest'
 import { TYPERT } from '../src/harness/typert.js'
 
 describe('DSH published runtime compatibility', () => {
-  it('passes the official install preflight and rejects the old runtime', () => {
+  it('requires the right-sidebar API introduced in DSH 0.4.0-rc.2', () => {
     const manifest = readManifest()
-    expect(evaluatePluginCompatibility(manifest, {}, '0.2.0-rc.2')).toBeUndefined()
-    expect(evaluatePluginCompatibility(manifest, {}, '0.2.1-rc.3')).toBeUndefined()
-    expect(evaluatePluginCompatibility(manifest, {}, '0.2.2-rc.5')).toBeUndefined()
-    expect(evaluatePluginCompatibility(manifest, {}, '0.3.0-rc.1')).toBeUndefined()
-    expect(evaluatePluginCompatibility(manifest, {}, '0.3.0-rc.2')).toBeUndefined()
-    expect(evaluatePluginCompatibility(manifest, {}, '0.3.0-rc.4')).toBeUndefined()
+    expect(evaluatePluginCompatibility(manifest, {}, '0.2.0-rc.2')).toBeDefined()
+    expect(evaluatePluginCompatibility(manifest, {}, '0.2.1-rc.3')).toBeDefined()
+    expect(evaluatePluginCompatibility(manifest, {}, '0.3.0-rc.1')).toBeDefined()
+    expect(evaluatePluginCompatibility(manifest, {}, '0.3.0-rc.4')).toBeDefined()
     expect(evaluatePluginCompatibility(manifest, {}, '0.1.0-rc.7')).toBeDefined()
-    expect(evaluatePluginCompatibility(manifest, {}, '0.4.0-rc.1')).toBeUndefined()
+    expect(evaluatePluginCompatibility(manifest, {}, '0.4.0-rc.1')).toBeDefined()
+    expect(evaluatePluginCompatibility(manifest, {}, '0.4.0-rc.2')).toBeUndefined()
+    expect(evaluatePluginCompatibility(manifest, {}, '0.4.0')).toBeUndefined()
   })
 
   it('passes the official Typert manifest validator', () => {

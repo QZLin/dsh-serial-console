@@ -5,13 +5,15 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-api-gateway/client'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@community/dsh-serial-console/remote'
 import { SerialConsole, SerialConsoleStore } from '../../src/client/index.js'
 import { SerialRemoteError } from '../../src/protocol.js'
 import type { SerialConsoleRemote } from '../../src/protocol.js'
 
-export const inject = ['slots', 'remote', 'remote.serialConsole']
+export const inject = ['slots', 'remote', 'remote.serialConsole', 'sidebarRightTabs']
+
+const SERIAL_TAB_ID = '@community/dsh-serial-console'
 
 export function apply(ctx: Context): void {
   const api = ctx.remote.serialConsole
@@ -32,11 +34,20 @@ export function apply(ctx: Context): void {
   }
   const store = new SerialConsoleStore(remote)
   ctx.effect(() => () => { store.stop() }, 'ui-serial-console: synchronization store')
-  ctx.slots.inject('conversation.view', () => ctx.slots.register({
-    name: 'conversation.view',
-    id: 'serial-console',
-    order: 20,
-    label: 'Serial',
+  ctx.effect(() => ctx.sidebarRightTabs.register({
+    id: SERIAL_TAB_ID,
+    kind: 'serial-console',
+    title: () => 'Serial Console',
+    guide: [{
+      id: 'serial-console',
+      order: 100,
+      title: () => 'Serial Console',
+      description: () => 'Connect to a serial device and inspect live data.',
+    }],
+  }), 'ui-serial-console: right-sidebar page')
+  ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
+    name: 'sidebar.right.pane.tab',
+    key: SERIAL_TAB_ID,
   }, () => <SerialConsole store={store} />))
 }
 

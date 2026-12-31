@@ -1,14 +1,6 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { SerialEvent } from '../protocol.js'
-import { AiActivityPanel } from './AiActivityPanel.js'
-import { deriveAiActivity } from './ai-activity.js'
-import type { AiActivitySnapshot, SerialConversationSnapshot, UseSerialConversation } from './ai-activity.js'
-import {
-  clampAiPanelWidth,
-  loadAiPanelPreferences,
-  saveAiPanelPreferences,
-} from './ai-panel-preferences.js'
 import type { SerialConsoleStore, SerialInputMode, SerialLineEnding } from './serial-console-store.js'
 import { XtermSerialTerminal } from './XtermSerialTerminal.js'
 import type { XtermTerminalCheckpointPayload } from './XtermSerialTerminal.js'
@@ -20,11 +12,12 @@ import './serial-console.css'
 /** Props for the standalone serial-console surface. */
 export interface SerialConsoleProps {
   readonly store: SerialConsoleStore
-  /** DSH session selector hook; omitted when embedding the standalone React surface. */
-  readonly useConversation?: UseSerialConversation
-  /** Pre-projected activity from the current DSH Session and Chat hooks. */
-  readonly aiActivity?: AiActivitySnapshot
 }
+
+const COMMON_BAUD_RATES = [
+  300, 600, 1_200, 2_400, 4_800, 9_600, 14_400, 19_200, 38_400, 57_600,
+  74_880, 115_200, 230_400, 460_800, 500_000, 921_600, 1_000_000, 1_500_000, 2_000_000,
+] as const
 
 interface SerialConsoleUiMemory {
   hiddenBeforeSeq: number
@@ -35,32 +28,7 @@ interface SerialConsoleUiMemory {
 const UI_MEMORY = new WeakMap<SerialConsoleStore, SerialConsoleUiMemory>()
 
 /** Standalone serial console combining xterm with Host connection controls. */
-export function SerialConsole({ store, useConversation, aiActivity }: SerialConsoleProps) {
-  if (aiActivity !== undefined) return <SerialConsoleSurface store={store} aiActivity={aiActivity} />
-  if (useConversation === undefined) return <SerialConsoleSurface store={store} />
-  return <ConversationAwareSerialConsole store={store} useConversation={useConversation} />
-}
-
-function ConversationAwareSerialConsole({
-  store,
-  useConversation,
-}: Required<Pick<SerialConsoleProps, 'store' | 'useConversation'>>) {
-  const conversation = useConversation(selectConversation)
-  const activity = useMemo(() => deriveAiActivity(conversation), [conversation])
-  return <SerialConsoleSurface store={store} aiActivity={activity} />
-}
-
-function selectConversation(snapshot: SerialConversationSnapshot): SerialConversationSnapshot {
-  return snapshot
-}
-
-function SerialConsoleSurface({
-  store,
-  aiActivity,
-}: {
-  readonly store: SerialConsoleStore
-  readonly aiActivity?: AiActivitySnapshot
-}) {
+export function SerialConsole({ store }: SerialConsoleProps) {
   const uiMemory = useMemo(() => memoryFor(store), [store])
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const [mode, setMode] = useState<'text' | 'hex'>('text')
@@ -69,16 +37,9 @@ function SerialConsoleSurface({
   const [sending, setSending] = useState(false)
   const [findOpen, setFindOpen] = useState(false)
   const [hiddenBeforeSeq, setHiddenBeforeSeq] = useState(uiMemory.hiddenBeforeSeq)
-  const [aiPanel, setAiPanel] = useState(loadAiPanelPreferences)
-  const [aiUnread, setAiUnread] = useState(false)
+  const baudRateListId = useId()
   const textInputRef = useRef<HTMLTextAreaElement>(null)
   const sendInFlightRef = useRef(false)
-  const workbenchRef = useRef<HTMLDivElement>(null)
-  const panelWidthRef = useRef(aiPanel.width)
-  const dragRef = useRef<{ readonly pointerId: number; readonly startX: number; readonly startWidth: number }>()
-  const pendingWidthRef = useRef<number>()
-  const resizeFrameRef = useRef<number>()
-  const activitySignatureRef = useRef(aiActivity?.signature)
 
   useEffect(() => {
     const stop = store.start()
@@ -94,17 +55,6 @@ function SerialConsoleSurface({
     })
     return () => { cancelAnimationFrame(frame) }
   }, [state.inputMode])
-
-  useEffect(() => () => {
-    if (resizeFrameRef.current !== undefined) cancelAnimationFrame(resizeFrameRef.current)
-  }, [])
-
-  useEffect(() => {
-    if (aiActivity === undefined || aiActivity.signature === activitySignatureRef.current) return
-    activitySignatureRef.current = aiActivity.signature
-    if (aiPanel.open) setAiUnread(false)
-    else if (aiActivity.status !== 'idle') setAiUnread(true)
-  }, [aiActivity, aiPanel.open])
 
   const visibleEvents = useMemo(
     () => state.events.filter(event => event.seq > hiddenBeforeSeq).slice(-2_000),
@@ -154,70 +104,6 @@ function SerialConsoleSurface({
     }
     setFindOpen(open)
   }
-
-  const setAiPanelOpen = (open: boolean) => {
-    const next = { ...aiPanel, open }
-    setAiPanel(next)
-    saveAiPanelPreferences(next)
-    if (open) setAiUnread(false)
-  }
-
-  const commitPanelWidth = (width: number) => {
-    const next = { ...aiPanel, width: clampAiPanelWidth(width) }
-    panelWidthRef.current = next.width
-    setAiPanel(next)
-    saveAiPanelPreferences(next)
-  }
-
-  const schedulePanelWidth = (width: number) => {
-    const next = clampAiPanelWidth(width)
-    pendingWidthRef.current = next
-    panelWidthRef.current = next
-    if (resizeFrameRef.current !== undefined) return
-    resizeFrameRef.current = requestAnimationFrame(() => {
-      resizeFrameRef.current = undefined
-      const pending = pendingWidthRef.current
-      if (pending !== undefined) {
-        workbenchRef.current?.style.setProperty('--dsh-serial-ai-width', `${pending}px`)
-      }
-    })
-  }
-
-  const beginPanelResize = (event: ReactPointerEvent<HTMLDivElement>) => {
-    event.currentTarget.setPointerCapture(event.pointerId)
-    dragRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startWidth: panelWidthRef.current,
-    }
-  }
-
-  const resizePanel = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current
-    if (drag === undefined || drag.pointerId !== event.pointerId) return
-    schedulePanelWidth(drag.startWidth + drag.startX - event.clientX)
-  }
-
-  const finishPanelResize = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current
-    if (drag === undefined || drag.pointerId !== event.pointerId) return
-    dragRef.current = undefined
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
-    }
-    commitPanelWidth(pendingWidthRef.current ?? panelWidthRef.current)
-    pendingWidthRef.current = undefined
-  }
-
-  const resizePanelByKeyboard = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-    event.preventDefault()
-    commitPanelWidth(panelWidthRef.current + (event.key === 'ArrowLeft' ? 16 : -16))
-  }
-
-  const workbenchStyle = {
-    '--dsh-serial-ai-width': `${aiPanel.width}px`,
-  } as CSSProperties
 
   const terminal = mode === 'text' ? (
     <XtermSerialTerminal
@@ -271,8 +157,12 @@ function SerialConsoleSurface({
           value={state.baudRate}
           disabled={connected || busy}
           inputMode="numeric"
+          list={baudRateListId}
           onChange={event => { store.setBaudRate(event.target.value) }}
         />
+        <datalist id={baudRateListId}>
+          {COMMON_BAUD_RATES.map(rate => <option key={rate} value={rate} />)}
+        </datalist>
         <button
           type="button"
           disabled={disconnectAvailable
@@ -345,18 +235,6 @@ function SerialConsoleSurface({
           Clear view
         </button>
         <button type="button" onClick={() => { downloadEvents(state.events) }}>Export</button>
-        {aiActivity !== undefined && (
-          <button
-            type="button"
-            className="dsh-serial-ai-toggle"
-            onClick={() => { setAiPanelOpen(!aiPanel.open) }}
-            aria-expanded={aiPanel.open}
-            aria-controls="dsh-serial-ai-panel"
-          >
-            AI {aiPanel.open ? '✓' : '–'}
-            {aiUnread && <span className="dsh-serial-ai-unread" aria-label="New AI activity" />}
-          </button>
-        )}
       </header>
 
       {state.gapDetected && (
@@ -365,34 +243,8 @@ function SerialConsoleSurface({
       {synchronizationError !== undefined && <div className="dsh-serial-error">{synchronizationError}</div>}
       {state.lastError !== undefined && <div className="dsh-serial-error">{state.lastError}</div>}
 
-      <div
-        ref={workbenchRef}
-        className={`dsh-serial-workbench${aiPanel.open && aiActivity !== undefined ? ' is-ai-open' : ''}`}
-        style={workbenchStyle}
-      >
+      <div className="dsh-serial-workbench">
         <div className="dsh-serial-terminal-pane">{terminal}</div>
-        {aiPanel.open && aiActivity !== undefined && (
-          <>
-            <div
-              className="dsh-serial-ai-resizer"
-              role="separator"
-              aria-label="Resize AI activity panel"
-              aria-orientation="vertical"
-              aria-valuemin={300}
-              aria-valuemax={600}
-              aria-valuenow={aiPanel.width}
-              tabIndex={0}
-              onPointerDown={beginPanelResize}
-              onPointerMove={resizePanel}
-              onPointerUp={finishPanelResize}
-              onPointerCancel={finishPanelResize}
-              onKeyDown={resizePanelByKeyboard}
-            />
-            <div id="dsh-serial-ai-panel" className="dsh-serial-ai-panel-seat">
-              <AiActivityPanel activity={aiActivity} onClose={() => { setAiPanelOpen(false) }} />
-            </div>
-          </>
-        )}
       </div>
       {state.inputMode === 'text' && (
         <form className="dsh-serial-text-input" onSubmit={event => { event.preventDefault(); void sendDraft() }}>

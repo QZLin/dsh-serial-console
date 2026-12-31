@@ -1,14 +1,10 @@
-/** Combined browser plugin: mount Remote descriptors and register the Serial tab. */
+/** Combined browser plugin: mount Remote descriptors and register a right-sidebar page. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-gateway/client'
-import type { ConvViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import { useMemo } from 'react'
 import { SerialConsole } from '../client/SerialConsole.js'
-import { deriveAiActivity } from '../client/ai-activity.js'
 import { SerialConsoleStore } from '../client/serial-console-store.js'
 import { SerialRemoteError } from '../protocol.js'
 import type {
@@ -24,7 +20,9 @@ import type {
   SerialWaitSnapshotRequest,
 } from '../protocol.js'
 import serialRemote from './remote.js'
-import { serialChatActivity } from './chat-activity.js'
+
+const SERIAL_TAB_ID = '@infinitepersistence/dsh-serial-console'
+const SERIAL_TAB_KIND = 'serial-console'
 
 type RemoteResult<T> =
   | { readonly ok: true; readonly value: T }
@@ -43,10 +41,10 @@ interface SerialRemoteNamespace {
   mark(request: SerialMarkRequest): Promise<RemoteResult<SerialMarkerEvent>>
 }
 
-export const inject = ['slots', 'remote']
+export const inject = ['slots', 'remote', 'sidebarRightTabs']
 
 /**
- * Mount the serial Remote namespace, then expose one conversation Serial tab.
+ * Mount the serial Remote namespace, then register a page in the right Sidebar.
  *
  * This bundle mounts and consumes the namespace in one entry, so it cannot
  * declare `remote.serialConsole` in `inject`: the namespace service only comes
@@ -83,29 +81,21 @@ export async function apply(ctx: Context): Promise<void> {
   const store = new SerialConsoleStore(remote)
   ctx.effect(() => () => { store.stop() }, 'dsh-serial-console: stop browser synchronization')
 
-  ctx.slots.inject('conversation.view', () => ctx.slots.register({
-    name: 'conversation.view',
-    id: 'serial-console',
-    order: 20,
-    label: '串口',
-  }, ({ useSession, useChat }) => <SerialConversationView store={store} useSession={useSession} useChat={useChat} />))
-}
-
-/** Session owns lifecycle; Chat owns streaming content and tool projections. */
-export function SerialConversationView({ store, useSession, useChat }: Pick<ConvViewProps, 'useSession' | 'useChat'> & {
-  readonly store: SerialConsoleStore
-}) {
-  const running = useSession(snapshot => snapshot.running)
-  const lastAgentError = useSession(snapshot => snapshot.lastAgentError)
-  const legacy = useChat(serialChatActivity)
-  const activity = useMemo(() => deriveAiActivity({
-    running,
-    lastAgentError,
-    nodes: legacy.nodes,
-    partial: legacy.partial,
-    runningCalls: legacy.runningCalls,
-  }), [running, lastAgentError, legacy])
-  return <SerialConsole store={store} aiActivity={activity} />
+  ctx.effect(() => ctx.sidebarRightTabs.register({
+    id: SERIAL_TAB_ID,
+    kind: SERIAL_TAB_KIND,
+    title: () => '串口控制台',
+    guide: [{
+      id: SERIAL_TAB_KIND,
+      order: 100,
+      title: () => '串口控制台',
+      description: () => '连接串口设备并查看实时数据。',
+    }],
+  }), 'dsh-serial-console: right-sidebar page')
+  ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
+    name: 'sidebar.right.pane.tab',
+    key: SERIAL_TAB_ID,
+  }, () => <SerialConsole store={store} />))
 }
 
 function unwrap<T>(result: RemoteResult<T>): T {

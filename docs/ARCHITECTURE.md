@@ -16,8 +16,6 @@ flowchart LR
     SM --> JL[Append-only JSONL audit]
     RB --> CR
     CR --> VW[Serial Console view]
-    CS[Current DSH conversation snapshot] --> AV[Read-only AI activity panel]
-    AV --> VW
 ```
 
 Host 是唯一物理串口所有者。模型工具调用同进程 service；Web Client 经 Remote 调用连接、发送和增量快照。所有 RX、TX、状态、错误和 marker 进入同一带序号事件流。
@@ -40,9 +38,9 @@ Host 是唯一物理串口所有者。模型工具调用同进程 service；Web 
 
 `SerialConsoleStore` 依赖 `SerialConsoleRemote` 接口，不依赖 Harness Context。DSH Client 插件只负责把生成的 `ctx.remote.serialConsole` 适配成这个接口并注册 UI slot。Store 保留连接选择、增量事件窗口和单一写 FIFO，不解析 readline 或维护浏览器草稿。
 
-DSH `0.2` 适配层使用 `conversation.view` 的公开 `useSession()` 获取运行状态与错误，使用 `useChat(snapshot => snapshot.legacy)` 获取消息、流式 assistant 和工具投影，再折叠成只读 AI 活动快照。不能再从 Session 读取 `nodes`。正文和思考复用 `@deepseek-ai/dsh-client-ui-primitives` 的流式 `MarkdownText`，通过 `labels.code` 和 `labels.footnotes` 提供中文标签，保持与原生 Chat 一致的非可信 Markdown 安全边界和代码块体验。该浏览窗不复制会话输入、审批或完整 Chat renderer，也不增加 Host/Remote 接口；独立 React 控制台未提供 `aiActivity` 或 `useConversation` 时仍只渲染串口。面板宽度和开关只保存为浏览器本地偏好，不持久化任何会话正文。
+Harness Client 将串口控制台注册为右侧 Sidebar 的独立页面类型，不再注册 `conversation.view`，也不读取会话或 Chat 状态。用户可从右侧栏引导页打开控制台；独立 React 控制台仍只依赖 `SerialConsoleStore`。
 
-Typert strict codec 使用 `create()` 工厂返回 Zod schema；Host 方法和取消描述保持原协议。当前主线 `package.json` 的 DSH peer 声明为 `0.2.0-rc.2 || ^0.3.0-rc.1`（开发依赖跟随 `^0.3.0-rc.1` 迁移基线），后续版本仍需在发布前重跑完整兼容测试。
+Typert strict codec 使用 `create()` 工厂返回 Zod schema；Host 方法和取消描述保持原协议。当前主线 `package.json` 的 DSH 兼容范围为 `^0.4.0-rc.2`，以使用右侧 Sidebar 页面 API。
 
 模型侧串口读取采用“投影过滤”设计：环形缓冲区与 JSONL 审计日志保存原始字节，`serial_read` 在组装模型可见文本时才应用 TX 回显抑制、ANSI 剥离、CR 折叠、pattern 行过滤和行/字节/字符三级截断。截断会同步推进 `startSeq` 并通过 `textTruncated` 上报，保证模型以 `after_seq` 续读时不丢行、不重复；`serial_expect` 的 `context_chars` 上下文同样只来自 RX 事件，避免把模型已知命令二次计入上下文。这些过滤只在 `src/harness/serial-read.ts` 与 `src/serial/terminal-text.ts` 两处实现，Host 服务与浏览器控制台共享的快照路径不受影响。适配层直接对官方类型编译，不再使用本地简化声明；`pnpm test` 覆盖官方 manifest/preflight 与侧窗渲染，`pnpm test:compat` 检查编译后 Host 和 7 个工具的真实挂载、卸载及 waiter 清理。`integration/deepseek-harness/` 是旧 monorepo 拆包参考，不作为当前版本的安装入口。
 
@@ -93,9 +91,7 @@ xterm 选区主题同时设置 `selectionBackground` 与 `selectionForeground`�
 
 ## Harness UI slot 决策
 
-当前 Harness 的顶层 `details` 是 single slot，`ui-conversation` 已注册 DetailsPanel，并在内部声明 `conversation.details.tool`。第三方插件注册顶层 `details` 会替换现有详情栏，不能作为社区插件默认行为。
-
-v0.1 注册 additive `conversation.view`，提供 `Serial` 标签页，并在标签页内部加入可折叠、可缩放的只读 AI 浏览窗。它直接消费该 slot 已注入的当前会话快照，因此不占用顶层 `details`，也不依赖尚未稳定的 shell overlay 扩展点。未来如果上游提供 additive details region，可把同一浏览组件迁入官方区域，而不改变串口数据链路。
+Client 插件通过 `sidebarRightTabs` 注册 `serial-console` 页面类型，并通过 keyed `sidebar.right.pane.tab` slot 提供终端视图。右侧栏引导卡片是页面入口；会话视图和 AI 浏览窗均不再注册。
 
 ## Remote 与实时性
 
